@@ -131,10 +131,10 @@ export async function renderDashboard(container, state) {
       `;
     });
 
-        // 2. Gambar Grafik
+       // 2. Gambar Grafik
     ruanganToDraw.forEach(r => {
-      // Ambil data ruangan ini dan urutkan berdasarkan tanggal asli
-      const dataRuangan = data.filter(d => d.ruangan_id === r.id).sort((a,b) => new Date(a.tanggal) - new Date(b.tanggal));
+      // Ambil data ruangan ini
+      const dataRuangan = data.filter(d => d.ruangan_id === r.id);
       
       let metricId = DEFAULT_METRICS[r.template_key] || getMetricFields(r.template_key)[0]?.id;
       let metricLabel = getMetricFields(r.template_key).find(m => m.id === metricId)?.label || 'Data';
@@ -150,18 +150,21 @@ export async function renderDashboard(container, state) {
 
       document.getElementById(`label-${r.id}`).textContent = `Metrik: ${metricLabel}`;
 
-      // --- KUNCI PERBAIKAN ---
-      // Kita buat label tanggal unik untuk sumbu X
-      const labels = dataRuangan.map(d => {
-        const date = new Date(d.tanggal);
-        // Format: "10 Nov" untuk rentang pendek, atau "Nov 2026" untuk rentang panjang
-        const diffDays = (dates[1] - dates[0]) / (1000 * 60 * 60 * 24);
-        if (diffDays > 60) return date.toLocaleDateString('id-ID', { month: 'short', year: 'numeric' });
-        return date.toLocaleDateString('id-ID', { day: '2-digit', month: 'short' });
+      // --- KUNCI PERBAIKAN (SAMA SEPERTI POP-UP) ---
+      // 1. Ambil semua tanggal unik dan urutkan
+      const uniqueDates = [...new Set(dataRuangan.map(d => d.tanggal))].sort();
+      
+      // 2. Format label (DD MMM)
+      const labels = uniqueDates.map(l => {
+        const d = new Date(l + 'T00:00:00'); // Paksa waktu lokal agar tidak geser
+        return d.toLocaleDateString('id-ID', { day: '2-digit', month: 'short' });
       });
 
-      // Ambil nilai Y
-      const values = dataRuangan.map(d => getVal(d, metricId));
+      // 3. Ambil nilai Y berdasarkan tanggal unik tersebut
+      const values = uniqueDates.map(tgl => {
+        const lap = dataRuangan.find(d => d.tanggal === tgl);
+        return getVal(lap, metricId);
+      });
 
       const boxId = `chart-box-${r.id}`;
       const canvasEl = document.getElementById(boxId);
@@ -171,7 +174,7 @@ export async function renderDashboard(container, state) {
       new Chart(ctx, {
         type: 'line',
         data: { 
-          labels: labels, // Gunakan label string, bukan time scale
+          labels: labels, 
           datasets: [{ 
             label: metricLabel, 
             data: values, 
@@ -179,8 +182,8 @@ export async function renderDashboard(container, state) {
             backgroundColor: 'rgba(22, 163, 74, 0.1)', 
             borderWidth: 2, 
             fill: true, 
-            tension: 0.3,
-            pointRadius: labels.length > 50 ? 0 : 2, // Sembunyikan titik jika data terlalu banyak
+            tension: 0, // Ubah jadi 0 agar garis lurus, tidak melengkung tajam
+            pointRadius: 2,
             pointHoverRadius: 6
           }] 
         },
