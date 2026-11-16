@@ -195,3 +195,39 @@ export function getField(templateKey, fieldId) {
   const t = TEMPLATES[templateKey];
   return t ? t.fields.find(f => f.id === fieldId) : null;
 }
+
+// ==========================================
+// PENGATURAN GRAFIK DETAIL PER RUANGAN
+// ==========================================
+export const CHART_METRICS = {
+  'ibs': [
+    { id: 'jumlah_operasi_elektif', label: 'Operasi Elektif' },
+    { id: 'jumlah_operasi_cito', label: 'Operasi Cito' },
+    { id: 'jumlah_operasi_mata', label: 'Operasi Mata' }
+  ],
+  'igd': [
+    { id: 'jumlah_resep_terlayani', label: 'Resep Terlayani' },
+    { id: 'jumlah_pasien_pulang', label: 'Pasien Pulang' },
+    { id: 'jumlah_pasien_kode_merah', label: 'Pasien Kode Merah' }
+  ],
+  'irna1': [
+    { id: 'jumlah_resep_per_shift', label: 'Resep Per-Shift' },
+    { id: 'jumlah_pasien_hemodealisa', label: 'Pasien Hemodialisa' },
+    { id: 'jumlah_pasien_konseling', label: 'Pasien Konseling' }
+  ],
+  'irin_mat': [
+    { id: 'jumlah_resep', label: 'Total Resep' },
+    { id: 'jumlah_resep_obat_pulang', label: 'Obat Pulang' }
+  ],
+  'onkologi': [
+    { id: 'jumlah_pasien_kemoterapi', label: 'Pasien Kemoterapi' },
+    { id: 'jumlah_sediaan_iv_admixture_sitostatika', label: 'Sediaan Sitostatika' }
+  ],
+  'rj': [
+    { id: 'jumlah_total_resep_harian', label: 'Total Resep Harian' },
+    { id: 'jumlah_kegiatan_konseling', label: 'Konseling' }
+  ],
+  'rj_maternitas': [
+    { id: 'jumlah_total_resep_harian', label: 'Total Resep Harian' }
+  ]
+};
