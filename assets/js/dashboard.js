@@ -131,7 +131,7 @@ export async function renderDashboard(container, state) {
       `;
     });
 
-    // 2. Gambar Grafik dengan Time Scale
+        // 2. Gambar Grafik
     ruanganToDraw.forEach(r => {
       // Ambil data ruangan ini dan urutkan berdasarkan tanggal asli
       const dataRuangan = data.filter(d => d.ruangan_id === r.id).sort((a,b) => new Date(a.tanggal) - new Date(b.tanggal));
@@ -150,11 +150,18 @@ export async function renderDashboard(container, state) {
 
       document.getElementById(`label-${r.id}`).textContent = `Metrik: ${metricLabel}`;
 
-      // Format data untuk Chart.js Time Scale
-      const chartData = dataRuangan.map(d => ({
-        x: d.tanggal, // Format YYYY-MM-DD
-        y: getVal(d, metricId)
-      }));
+      // --- KUNCI PERBAIKAN ---
+      // Kita buat label tanggal unik untuk sumbu X
+      const labels = dataRuangan.map(d => {
+        const date = new Date(d.tanggal);
+        // Format: "10 Nov" untuk rentang pendek, atau "Nov 2026" untuk rentang panjang
+        const diffDays = (dates[1] - dates[0]) / (1000 * 60 * 60 * 24);
+        if (diffDays > 60) return date.toLocaleDateString('id-ID', { month: 'short', year: 'numeric' });
+        return date.toLocaleDateString('id-ID', { day: '2-digit', month: 'short' });
+      });
+
+      // Ambil nilai Y
+      const values = dataRuangan.map(d => getVal(d, metricId));
 
       const boxId = `chart-box-${r.id}`;
       const canvasEl = document.getElementById(boxId);
@@ -164,41 +171,27 @@ export async function renderDashboard(container, state) {
       new Chart(ctx, {
         type: 'line',
         data: { 
+          labels: labels, // Gunakan label string, bukan time scale
           datasets: [{ 
             label: metricLabel, 
-            data: chartData, 
+            data: values, 
             borderColor: '#16a34a', 
             backgroundColor: 'rgba(22, 163, 74, 0.1)', 
             borderWidth: 2, 
             fill: true, 
-            tension: 0.2,
-            pointRadius: 2, 
+            tension: 0.3,
+            pointRadius: labels.length > 50 ? 0 : 2, // Sembunyikan titik jika data terlalu banyak
             pointHoverRadius: 6
           }] 
         },
         options: { 
           responsive: true, 
           maintainAspectRatio: false, 
-          plugins: { 
-            legend: { display: false },
-            tooltip: {
-              callbacks: {
-                title: (context) => {
-                  const date = new Date(context[0].raw.x);
-                  return date.toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' });
-                }
-              }
-            }
-          }, 
+          plugins: { legend: { display: false } }, 
           scales: { 
             y: { beginAtZero: true, ticks:{font:{size:10}} },
             x: { 
-              type: 'time', // Menggunakan time scale agar otomatis mengatur jarak
-              time: { 
-                unit: (dates[1] - dates[0]) > (1000 * 60 * 60 * 24 * 90) ? 'month' : 'day',
-                displayFormats: { month: 'MMM yyyy', day: 'dd MMM' }
-              },
-              ticks: { font: { size: 10 }, maxRotation: 45, minRotation: 45 }
+              ticks: { font: { size: 10 }, maxRotation: 45, minRotation: 45 } 
             } 
           } 
         }
