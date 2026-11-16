@@ -4,19 +4,33 @@ import { getTemplate, getMetricFields, CHART_METRICS } from './templates.js';
 
 let myChart = null;
 
+// ✅ REVISI: DEFAULT_METRICS disesuaikan dengan id field template
 const DEFAULT_METRICS = {
-  'ibs': 'jumlah_operasi_elektif',
-  'igd': 'jumlah_resep_terlayani',
-  'irin_mat': 'jumlah_resep', 
-  'irna1': 'jumlah_resep_per_shift',
-  'onkologi': 'jumlah_sediaan_iv_admixture_sitostatika',
-  'rj': 'jumlah_total_resep_harian',
-  'rj_maternitas': 'jumlah_total_resep_harian'
+  'ibs': 'operasi_elektif',
+  'igd': 'resep_terlayani',
+  'irin_mat': 'resep_per_shift',
+  'irna1': 'resep_per_shift',
+  'onkologi': 'jumlah_pasien_kemoterapi',
+  'rj': 'total_resep',
+  'rj_maternitas': 'total_resep'
 };
+
+// ✅ Helper normalisasi: baca nilai dari objek data laporan,
+// mendukung id polos maupun ber-prefix 'jumlah_'
+function getVal(lap, metricId) {
+  if (!lap || !lap.data) return 0;
+  let val = lap.data[metricId];
+  if (val === undefined) val = lap.data[`jumlah_${metricId}`];
+  if (val === undefined && metricId.startsWith('jumlah_')) {
+    val = lap.data[metricId.replace('jumlah_', '')];
+  }
+  const n = parseInt(val);
+  return isNaN(n) ? 0 : n;
+}
 
 export async function renderDashboard(container, state) {
   const isAdmin = state.profile.role === 'admin';
-  
+
   const { data: listRuangan } = await supabase.from('ruangan').select('id, nama, template_key').neq('kode', 'ADMIN').order('kode');
 
   container.innerHTML = `
@@ -51,7 +65,7 @@ export async function renderDashboard(container, state) {
         <h3 id="modal-title" style="margin:0; color:var(--green-800);">Detail Grafik</h3>
         <button id="btn-close-modal" style="background:none; border:none; font-size:24px; cursor:pointer; color:var(--gray-500);">×</button>
       </div>
-      
+
       <!-- FILTER METRIK (CEKLIS) -->
       <div id="modal-metric-filters" style="background:var(--gray-50); padding:12px; border-radius:8px; margin-bottom:16px; display:flex; flex-wrap:wrap; gap:16px; border:1px solid var(--gray-200);">
         <!-- Diisi via JS -->
@@ -83,11 +97,11 @@ export async function renderDashboard(container, state) {
   async function loadAllData() {
     const dates = fp.selectedDates;
     if (dates.length !== 2) return;
-    
+
     const startDate = dates[0].toISOString().split('T')[0];
     const endDate = dates[1].toISOString().split('T')[0];
     const grid = document.getElementById('charts-grid');
-    
+
     grid.innerHTML = `<div class="loading-state" style="grid-column:1/-1;"><div class="spinner spinner-dark"></div> Memuat grafik...</div>`;
 
     let query = supabase.from('laporan').select('ruangan_id, tanggal, data')
@@ -110,11 +124,20 @@ export async function renderDashboard(container, state) {
       let metricId = DEFAULT_METRICS[r.template_key] || getMetricFields(r.template_key)[0]?.id;
       let metricLabel = getMetricFields(r.template_key).find(m => m.id === metricId)?.label || 'Data';
 
-      if (dataRuangan.length > 0 && dataRuangan[0].data[metricId] === undefined) {
-         if (dataRuangan[0].data[`jumlah_${metricId}`] !== undefined) metricId = `jumlah_${metricId}`;
-         else if (metricId === 'resep_terlayani') metricId = 'jumlah_resep_terlayani';
+      // ✅ REVISI: fallback yang lebih robust — kalau metricId tidak ada di data manapun,
+      // cari kandidat id alternatif (dengan/tanpa prefix jumlah_)
+      if (dataRuangan.length > 0) {
+        const adaData = dataRuangan.some(d => getVal(d, metricId) !== 0 || d.data?.[metricId] !== undefined);
+        if (!adaData) {
+          const altId = metricId.startsWith('jumlah_')
+            ? metricId.replace('jumlah_', '')
+            : `jumlah_${metricId}`;
+          if (dataRuangan.some(d => d.data?.[altId] !== undefined)) {
+            metricId = altId;
+          }
+        }
       }
-            
+
       const boxId = `chart-box-${r.id}`;
       grid.innerHTML += `
         <div class="chart-card" style="cursor:pointer;" onclick="openFullScreen('${r.id}', '${r.nama.replace(/'/g, "\\'")}', '${r.template_key}', '${startDate}', '${endDate}')">
@@ -125,9 +148,10 @@ export async function renderDashboard(container, state) {
       `;
 
       const labels = [...new Set(dataRuangan.map(d => d.tanggal))].sort();
+      // ✅ REVISI: pakai getVal untuk normalisasi
       const values = labels.map(tgl => {
         const lap = dataRuangan.find(d => d.tanggal === tgl);
-        return lap ? (lap.data[metricId] || 0) : 0;
+        return getVal(lap, metricId);
       });
 
       const diffDays = (dates[1] - dates[0]) / (1000 * 60 * 60 * 24);
@@ -153,11 +177,11 @@ export async function renderDashboard(container, state) {
   window.openFullScreen = (ruanganId, ruanganNama, templateKey, startDate, endDate) => {
     const dialog = document.getElementById('modal-chart');
     document.getElementById('modal-title').textContent = `Grafik Detail: ${ruanganNama}`;
-    
+
     // 1. Ambil daftar metrik khusus ruangan ini
     const metrics = CHART_METRICS[templateKey] || getMetricFields(templateKey);
     const filterContainer = document.getElementById('modal-metric-filters');
-    
+
     // 2. Render Checkbox
     filterContainer.innerHTML = metrics.map((m, i) => `
       <label style="display:flex; align-items:center; gap:8px; cursor:pointer; font-weight:bold; color:var(--green-800);">
@@ -172,7 +196,7 @@ export async function renderDashboard(container, state) {
     const drawModalChart = (dataLaporan) => {
       // Ambil semua ID metrik yang dicentang
       const checkedMetrics = Array.from(document.querySelectorAll('.metric-cb:checked')).map(cb => cb.value);
-      
+
       // Jika tidak ada yang dicentang, kosongkan
       if (checkedMetrics.length === 0) {
         if (myChart) myChart.destroy();
@@ -182,16 +206,14 @@ export async function renderDashboard(container, state) {
       const labels = [...new Set(dataLaporan.map(d => d.tanggal))].sort();
       const formattedLabels = labels.map(l => new Date(l).toLocaleDateString('id-ID', { day:'2-digit', month:'short'}));
 
-      const colors = ['#16a34a', '#2563eb', '#d97706', '#dc2626', '#7c3aed'];
+      const colors = ['#16a34a', '#2563eb', '#d97706', '#dc2626', '#7c3aed', '#0891b2'];
 
       // Buat dataset untuk setiap metrik yang dicentang
       const datasets = checkedMetrics.map((metricId, index) => {
+        // ✅ REVISI: pakai getVal untuk normalisasi
         const values = labels.map(tgl => {
           const lap = dataLaporan.find(d => d.tanggal === tgl);
-          if (!lap) return 0;
-          let val = lap.data[metricId];
-          if (val === undefined && metricId.startsWith('jumlah_')) val = lap.data[metricId.replace('jumlah_', '')];
-          return parseInt(val) || 0;
+          return getVal(lap, metricId);
         });
 
         const labelName = metrics.find(m => m.id === metricId)?.label || metricId;
@@ -210,7 +232,7 @@ export async function renderDashboard(container, state) {
 
       if (myChart) myChart.destroy();
       const ctx = document.getElementById('popupChart').getContext('2d');
-      
+
       myChart = new Chart(ctx, {
         type: 'line',
         data: { labels: formattedLabels, datasets: datasets },
@@ -229,7 +251,7 @@ export async function renderDashboard(container, state) {
       .order('tanggal', { ascending: true })
       .then(({ data }) => {
         drawModalChart(data);
-        
+
         // Pasang event listener untuk setiap checkbox
         document.querySelectorAll('.metric-cb').forEach(cb => {
           cb.addEventListener('change', () => drawModalChart(data));
