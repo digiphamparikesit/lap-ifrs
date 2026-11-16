@@ -94,7 +94,7 @@ export async function renderDashboard(container, state) {
     document.getElementById('modal-chart').close();
   });
 
-  async function loadAllData() {
+    async function loadAllData() {
     const dates = fp.selectedDates;
     if (dates.length !== 2) return;
 
@@ -116,7 +116,7 @@ export async function renderDashboard(container, state) {
       return;
     }
 
-    // 1. Render SEMUA kerangka kartu terlebih dahulu (tanpa setTimeout)
+    // 1. Render kerangka kartu
     grid.innerHTML = '';
     let ruanganToDraw = isAdmin ? listRuangan : [state.ruangan];
 
@@ -131,25 +131,11 @@ export async function renderDashboard(container, state) {
       `;
     });
 
-    // 2. Buat daftar semua tanggal dari awal sampai akhir (agar sumbu X tidak bolong)
-    const allDates = [];
-    let curr = new Date(startDate);
-    const last = new Date(endDate);
-    while (curr <= last) {
-      allDates.push(curr.toISOString().split('T')[0]);
-      curr.setDate(curr.getDate() + 1);
-    }
-
-    const diffDays = (dates[1] - dates[0]) / (1000 * 60 * 60 * 24);
-    const formattedLabels = allDates.map(l => {
-      const d = new Date(l);
-      if (diffDays > 90) return d.toLocaleDateString('id-ID', { month: 'short', year: 'numeric' });
-      return d.toLocaleDateString('id-ID', { day: '2-digit', month: 'short' });
-    });
-
-    // 3. Gambar Grafik
+    // 2. Gambar Grafik dengan Time Scale
     ruanganToDraw.forEach(r => {
-      const dataRuangan = data.filter(d => d.ruangan_id === r.id);
+      // Ambil data ruangan ini dan urutkan berdasarkan tanggal asli
+      const dataRuangan = data.filter(d => d.ruangan_id === r.id).sort((a,b) => new Date(a.tanggal) - new Date(b.tanggal));
+      
       let metricId = DEFAULT_METRICS[r.template_key] || getMetricFields(r.template_key)[0]?.id;
       let metricLabel = getMetricFields(r.template_key).find(m => m.id === metricId)?.label || 'Data';
 
@@ -162,14 +148,13 @@ export async function renderDashboard(container, state) {
         }
       }
 
-      // Update label metrik di kartu
       document.getElementById(`label-${r.id}`).textContent = `Metrik: ${metricLabel}`;
 
-      // Isi data berdasarkan allDates (jika tidak ada laporan, isi 0)
-      const values = allDates.map(tgl => {
-        const lap = dataRuangan.find(d => d.tanggal === tgl);
-        return getVal(lap, metricId);
-      });
+      // Format data untuk Chart.js Time Scale
+      const chartData = dataRuangan.map(d => ({
+        x: d.tanggal, // Format YYYY-MM-DD
+        y: getVal(d, metricId)
+      }));
 
       const boxId = `chart-box-${r.id}`;
       const canvasEl = document.getElementById(boxId);
@@ -179,25 +164,42 @@ export async function renderDashboard(container, state) {
       new Chart(ctx, {
         type: 'line',
         data: { 
-          labels: formattedLabels, 
           datasets: [{ 
             label: metricLabel, 
-            data: values, 
+            data: chartData, 
             borderColor: '#16a34a', 
             backgroundColor: 'rgba(22, 163, 74, 0.1)', 
             borderWidth: 2, 
             fill: true, 
-            tension: 0.3, 
-            pointRadius: diffDays > 90 ? 0 : 2 
+            tension: 0.2,
+            pointRadius: 2, 
+            pointHoverRadius: 6
           }] 
         },
         options: { 
           responsive: true, 
           maintainAspectRatio: false, 
-          plugins: { legend: { display: false } }, 
+          plugins: { 
+            legend: { display: false },
+            tooltip: {
+              callbacks: {
+                title: (context) => {
+                  const date = new Date(context[0].raw.x);
+                  return date.toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' });
+                }
+              }
+            }
+          }, 
           scales: { 
-            y: { beginAtZero: true, ticks:{font:{size:10}} }, 
-            x: { ticks:{font:{size:10}} } 
+            y: { beginAtZero: true, ticks:{font:{size:10}} },
+            x: { 
+              type: 'time', // Menggunakan time scale agar otomatis mengatur jarak
+              time: { 
+                unit: (dates[1] - dates[0]) > (1000 * 60 * 60 * 24 * 90) ? 'month' : 'day',
+                displayFormats: { month: 'MMM yyyy', day: 'dd MMM' }
+              },
+              ticks: { font: { size: 10 }, maxRotation: 45, minRotation: 45 }
+            } 
           } 
         }
       });
