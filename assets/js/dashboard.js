@@ -1,20 +1,17 @@
 // assets/js/dashboard.js
 import { supabase } from './supabase.js';
-import { getTemplate, getMetricFields } from './templates.js';
+import { getTemplate, getMetricFields, CHART_METRICS } from './templates.js';
 
 let myChart = null;
 
-// =========================================================
-// KONFIGURASI METRIK TETAP PER RUANGAN (Terkunci)
-// =========================================================
 const DEFAULT_METRICS = {
-  'ibs': 'operasi_elektif',
-  'igd': 'resep_terlayani',
-  'irin_mat': 'resep_per_shift', 
-  'irna1': 'resep_per_shift',
+  'ibs': 'jumlah_operasi_elektif',
+  'igd': 'jumlah_resep_terlayani',
+  'irin_mat': 'jumlah_resep', 
+  'irna1': 'jumlah_resep_per_shift',
   'onkologi': 'jumlah_sediaan_iv_admixture_sitostatika',
-  'rj': 'total_resep',
-  'rj_maternitas': 'total_resep'
+  'rj': 'jumlah_total_resep_harian',
+  'rj_maternitas': 'jumlah_total_resep_harian'
 };
 
 export async function renderDashboard(container, state) {
@@ -25,9 +22,7 @@ export async function renderDashboard(container, state) {
   container.innerHTML = `
     <div class="dashboard-header">
       <h2 class="page-title">Dashboard Pelayanan</h2>
-      
       <div class="filter-bar" style="align-items:flex-end; display:flex; flex-wrap:wrap; gap:12px; background:#fff; padding:16px; border-radius:12px; border:1px solid var(--gray-200); margin-bottom:24px;">
-        
         <div class="form-group" style="margin:0; flex:1; min-width:120px;">
           <label style="font-size:.75rem;">Tahun</label>
           <select id="filter-tahun" class="form-control">
@@ -37,12 +32,10 @@ export async function renderDashboard(container, state) {
             <option value="2023">2023</option>
           </select>
         </div>
-
         <div class="form-group" style="margin:0; flex:2; min-width:250px;">
           <label style="font-size:.75rem;">Rentang Tanggal</label>
           <input type="text" id="filter-tanggal" class="form-control" placeholder="Pilih rentang..." readonly>
         </div>
-        
         <div style="display:flex; gap:8px;">
           <button id="btn-export-excel" class="btn-secondary" style="padding: 8px 12px;">📊 Excel</button>
           <button id="btn-export-pdf" class="btn-secondary" style="padding: 8px 12px;">📄 PDF</button>
@@ -52,13 +45,19 @@ export async function renderDashboard(container, state) {
 
     <div id="charts-grid" style="display:grid; grid-template-columns: repeat(auto-fit, minmax(400px, 1fr)); gap:20px;"></div>
 
-    <!-- Modal Pop-up Grafik Full Screen -->
+    <!-- Modal Detail Grafik -->
     <dialog id="modal-chart" style="width:90vw; max-width:1200px; padding:20px; border-radius:12px; border:none; box-shadow:0 10px 40px rgba(0,0,0,.2); margin:auto; position:fixed; inset:0; z-index:9999;">
       <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:16px;">
         <h3 id="modal-title" style="margin:0; color:var(--green-800);">Detail Grafik</h3>
         <button id="btn-close-modal" style="background:none; border:none; font-size:24px; cursor:pointer; color:var(--gray-500);">×</button>
       </div>
-      <div style="position:relative; height:70vh; width:100%;">
+      
+      <!-- FILTER METRIK (CEKLIS) -->
+      <div id="modal-metric-filters" style="background:var(--gray-50); padding:12px; border-radius:8px; margin-bottom:16px; display:flex; flex-wrap:wrap; gap:16px; border:1px solid var(--gray-200);">
+        <!-- Diisi via JS -->
+      </div>
+
+      <div style="position:relative; height:60vh; width:100%;">
         <canvas id="popupChart"></canvas>
       </div>
     </dialog>
@@ -67,12 +66,8 @@ export async function renderDashboard(container, state) {
   const today = new Date();
   const startOfYear = new Date(today.getFullYear(), 0, 1);
   const fp = flatpickr("#filter-tanggal", {
-    mode: "range",
-    dateFormat: "Y-m-d",
-    defaultDate: [startOfYear, today],
-    onChange: function(selectedDates) {
-      if (selectedDates.length === 2) loadAllData();
-    }
+    mode: "range", dateFormat: "Y-m-d", defaultDate: [startOfYear, today],
+    onChange: function(selectedDates) { if (selectedDates.length === 2) loadAllData(); }
   });
 
   document.getElementById('filter-tahun').addEventListener('change', (e) => {
@@ -85,85 +80,54 @@ export async function renderDashboard(container, state) {
     document.getElementById('modal-chart').close();
   });
 
-  let dataTerakhir = [];
-
-        async function loadAllData() {
+  async function loadAllData() {
     const dates = fp.selectedDates;
     if (dates.length !== 2) return;
     
-    const formatDate = (date) => {
-      const d = new Date(date);
-      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-    };
-    
-    const startDate = formatDate(dates[0]);
-    const endDateOriginal = formatDate(dates[1]);
-    
+    const startDate = dates[0].toISOString().split('T')[0];
+    const endDate = dates[1].toISOString().split('T')[0];
     const grid = document.getElementById('charts-grid');
-    grid.innerHTML = `<div class="loading-state" style="grid-column:1/-1;"><div class="spinner spinner-dark"></div> Memuat data...</div>`;
+    
+    grid.innerHTML = `<div class="loading-state" style="grid-column:1/-1;"><div class="spinner spinner-dark"></div> Memuat grafik...</div>`;
 
-    // 1. Tarik SEMUA data di rentang tanggal (tanpa peduli ruangan)
-    // Kita gunakan limit 10000 langsung.
-    const { data: rawData, error } = await supabase.from('laporan')
-      .select('ruangan_id, tanggal, data')
-      .gte('tanggal', startDate)
-      .lte('tanggal', endDateOriginal)
-      .limit(10000);
+    let query = supabase.from('laporan').select('ruangan_id, tanggal, data')
+      .gte('tanggal', startDate).lte('tanggal', endDate).order('tanggal', { ascending: true });
+
+    if (!isAdmin) query = query.eq('ruangan_id', state.profile.ruangan_id);
+
+    const { data, error } = await query;
 
     if (error) {
-      grid.innerHTML = `<div class="login-error">Gagal memuat: ${error.message}</div>`;
+      grid.innerHTML = `<div class="login-error">Gagal memuat data: ${error.message}</div>`;
       return;
     }
-          
-   // TAMBAHKAN BARIS INI:
-    dataTerakhir = rawData; 
-          
-    console.log("Data mentah yang didapat:", rawData); // Cek di Console!
 
-    let ruanganToDraw = isAdmin ? listRuangan : [state.ruangan];
     grid.innerHTML = '';
+    let ruanganToDraw = isAdmin ? listRuangan : [state.ruangan];
 
-    // 2. Loop untuk setiap ruangan
     ruanganToDraw.forEach((r, index) => {
-      // Filter data berdasarkan ID ruangan (dipaksa jadi huruf kecil semua biar aman)
-      const dataRuangan = rawData.filter(d => String(d.ruangan_id).toLowerCase() === String(r.id).toLowerCase());
-
+      const dataRuangan = data.filter(d => d.ruangan_id === r.id);
       let metricId = DEFAULT_METRICS[r.template_key] || getMetricFields(r.template_key)[0]?.id;
       let metricLabel = getMetricFields(r.template_key).find(m => m.id === metricId)?.label || 'Data';
 
-      // Jika data pakai 'jumlah_' atau tanpa 'jumlah_'
       if (dataRuangan.length > 0 && dataRuangan[0].data[metricId] === undefined) {
-         if (dataRuangan[0].data[`jumlah_${metricId}`] !== undefined) {
-             metricId = `jumlah_${metricId}`;
-         } else if (metricId.startsWith('jumlah_') && dataRuangan[0].data[metricId.replace('jumlah_', '')] !== undefined) {
-             metricId = metricId.replace('jumlah_', '');
-         }
+         if (dataRuangan[0].data[`jumlah_${metricId}`] !== undefined) metricId = `jumlah_${metricId}`;
+         else if (metricId === 'resep_terlayani') metricId = 'jumlah_resep_terlayani';
       }
-
+            
       const boxId = `chart-box-${r.id}`;
       grid.innerHTML += `
-        <div class="chart-card" style="cursor:pointer;" onclick="openFullScreen('${r.id}', '${r.nama.replace(/'/g, "\\'")}', '${metricId}', '${startDate}', '${endDateOriginal}', '${metricLabel}')">
+        <div class="chart-card" style="cursor:pointer;" onclick="openFullScreen('${r.id}', '${r.nama.replace(/'/g, "\\'")}', '${r.template_key}', '${startDate}', '${endDate}')">
           <h4 style="margin-top:0; color:var(--green-800);">${r.nama}</h4>
           <p style="font-size:0.8rem; color:var(--gray-500); margin-bottom:8px;">Metrik: ${metricLabel}</p>
-          <div style="position:relative; height:200px;">
-            <canvas id="${boxId}"></canvas>
-          </div>
+          <div style="position:relative; height:200px;"><canvas id="${boxId}"></canvas></div>
         </div>
       `;
 
-      // Kumpulkan tanggal unik
       const labels = [...new Set(dataRuangan.map(d => d.tanggal))].sort();
-      
-      // Hitung total per tanggal
       const values = labels.map(tgl => {
-        const lapsHariItu = dataRuangan.filter(d => d.tanggal === tgl);
-        let total = 0;
-        lapsHariItu.forEach(lap => {
-          let val = lap.data[metricId];
-          if (val === undefined) val = lap.data[`jumlah_${metricId}`];
-          total += (Number(val) || 0);
-        });
-        return total;
+        const lap = dataRuangan.find(d => d.tanggal === tgl);
+        return lap ? (lap.data[metricId] || 0) : 0;
       });
 
       const diffDays = (dates[1] - dates[0]) / (1000 * 60 * 60 * 24);
@@ -173,155 +137,105 @@ export async function renderDashboard(container, state) {
         return d.toLocaleDateString('id-ID', { day: '2-digit', month: 'short' });
       });
 
-      // Gambar Grafik
       setTimeout(() => {
-        const canvasEl = document.getElementById(boxId);
-        if (!canvasEl) return;
-        const ctx = canvasEl.getContext('2d');
-        
+        const ctx = document.getElementById(boxId).getContext('2d');
         new Chart(ctx, {
           type: 'line',
-          data: {
-            labels: formattedLabels,
-            datasets: [{
-              label: metricLabel,
-              data: values,
-              borderColor: '#16a34a',
-              backgroundColor: 'rgba(22, 163, 74, 0.1)',
-              borderWidth: 2,
-              fill: true,
-              tension: 0.3
-            }]
-          },
-          options: {
-            responsive: true, 
-            maintainAspectRatio: false,
-            plugins: { legend: { display: false } },
-            scales: { 
-              x: { type: 'category', ticks: { font: { size: 10 } } },
-              y: { beginAtZero: true, ticks: { font: { size: 10 } } } 
-            }
-          }
+          data: { labels: formattedLabels, datasets: [{ label: metricLabel, data: values, borderColor: '#16a34a', backgroundColor: 'rgba(22, 163, 74, 0.1)', borderWidth: 2, fill: true, tension: 0.3, pointRadius: diffDays > 90 ? 0 : 2 }] },
+          options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { y: { beginAtZero: true, ticks:{font:{size:10}} }, x: { ticks:{font:{size:10}} } } }
         });
-      }, 100); 
+      }, 100 * index);
     });
+    container.dataset.rawData = JSON.stringify(data);
   }
 
-  // Fungsi Buka Pop-up Full Screen
-  window.openFullScreen = (ruanganId, ruanganNama, metricId, startDate, endDate, metricLabel) => {
+  // FUNGSI BUKA FULL SCREEN DENGAN FILTER CHECKBOX
+  window.openFullScreen = (ruanganId, ruanganNama, templateKey, startDate, endDate) => {
     const dialog = document.getElementById('modal-chart');
-    document.getElementById('modal-title').textContent = `Grafik Detail: ${ruanganNama} (${metricLabel})`;
+    document.getElementById('modal-title').textContent = `Grafik Detail: ${ruanganNama}`;
+    
+    // 1. Ambil daftar metrik khusus ruangan ini
+    const metrics = CHART_METRICS[templateKey] || getMetricFields(templateKey);
+    const filterContainer = document.getElementById('modal-metric-filters');
+    
+    // 2. Render Checkbox
+    filterContainer.innerHTML = metrics.map((m, i) => `
+      <label style="display:flex; align-items:center; gap:8px; cursor:pointer; font-weight:bold; color:var(--green-800);">
+        <input type="checkbox" class="metric-cb" value="${m.id}" ${i === 0 ? 'checked' : ''} style="width:18px; height:18px;">
+        ${m.label}
+      </label>
+    `).join('');
+
     dialog.showModal();
 
-    // Konversi endDate ke tanggal besok
-    const endDateObj2 = new Date(endDate);
-    endDateObj2.setDate(endDateObj2.getDate() + 1);
-    const endDateExclusive2 = endDateObj2.toISOString().split('T')[0];
+    // 3. Fungsi Menggambar Grafik
+    const drawModalChart = (dataLaporan) => {
+      // Ambil semua ID metrik yang dicentang
+      const checkedMetrics = Array.from(document.querySelectorAll('.metric-cb:checked')).map(cb => cb.value);
+      
+      // Jika tidak ada yang dicentang, kosongkan
+      if (checkedMetrics.length === 0) {
+        if (myChart) myChart.destroy();
+        return;
+      }
 
-    supabase.from('laporan')
-      .select('tanggal, data')
-      .eq('ruangan_id', ruanganId)
-      .gte('tanggal', startDate)
-      .lt('tanggal', endDateExclusive2) // <-- Gunakan .lt()
-      .order('tanggal', { ascending: true })
-      .limit(10000)
-      .then(({ data }) => {
-        
-        const grouped = {};
-        data.forEach(d => {
-           let val = d.data[metricId];
-           if (val === undefined) val = d.data[`jumlah_${metricId}`];
-           grouped[d.tanggal] = (grouped[d.tanggal] || 0) + (Number(val) || 0);
+      const labels = [...new Set(dataLaporan.map(d => d.tanggal))].sort();
+      const formattedLabels = labels.map(l => new Date(l).toLocaleDateString('id-ID', { day:'2-digit', month:'short'}));
+
+      const colors = ['#16a34a', '#2563eb', '#d97706', '#dc2626', '#7c3aed'];
+
+      // Buat dataset untuk setiap metrik yang dicentang
+      const datasets = checkedMetrics.map((metricId, index) => {
+        const values = labels.map(tgl => {
+          const lap = dataLaporan.find(d => d.tanggal === tgl);
+          if (!lap) return 0;
+          let val = lap.data[metricId];
+          if (val === undefined && metricId.startsWith('jumlah_')) val = lap.data[metricId.replace('jumlah_', '')];
+          return parseInt(val) || 0;
         });
 
-        const labels = Object.keys(grouped).sort();
-        const values = labels.map(tgl => grouped[tgl]);
-        const formattedLabels = labels.map(l => new Date(l).toLocaleDateString('id-ID', { day:'2-digit', month:'short'}));
+        const labelName = metrics.find(m => m.id === metricId)?.label || metricId;
+
+        return {
+          label: labelName,
+          data: values,
+          borderColor: colors[index % colors.length],
+          backgroundColor: 'transparent',
+          borderWidth: 3,
+          tension: 0.3,
+          pointRadius: 4,
+          pointHoverRadius: 6
+        };
+      });
+
+      if (myChart) myChart.destroy();
+      const ctx = document.getElementById('popupChart').getContext('2d');
+      
+      myChart = new Chart(ctx, {
+        type: 'line',
+        data: { labels: formattedLabels, datasets: datasets },
+        options: {
+          responsive: true, maintainAspectRatio: false,
+          plugins: { legend: { display: true, position: 'top' } },
+          scales: { y: { beginAtZero: true } }
+        }
+      });
+    };
+
+    // 4. Ambil data dari Supabase lalu gambar
+    supabase.from('laporan').select('tanggal, data')
+      .eq('ruangan_id', ruanganId)
+      .gte('tanggal', startDate).lte('tanggal', endDate)
+      .order('tanggal', { ascending: true })
+      .then(({ data }) => {
+        drawModalChart(data);
         
-        if (myChart) myChart.destroy();
-        const ctx = document.getElementById('popupChart').getContext('2d');
-        
-        myChart = new Chart(ctx, {
-          type: 'line',
-          data: {
-            labels: formattedLabels,
-            datasets: [{
-              label: metricLabel,
-              data: values,
-              borderColor: '#16a34a',
-              backgroundColor: 'rgba(22, 163, 74, 0.1)',
-              borderWidth: 4,
-              fill: true,
-              tension: 0.3,
-              pointRadius: 6,
-              pointHoverRadius: 8
-            }]
-          },
-          options: {
-            responsive: true, 
-            maintainAspectRatio: false,
-            plugins: { legend: { display: true, position: 'top' } },
-            scales: { 
-              x: { type: 'category' },
-              y: { beginAtZero: true } 
-            }
-          }
+        // Pasang event listener untuk setiap checkbox
+        document.querySelectorAll('.metric-cb').forEach(cb => {
+          cb.addEventListener('change', () => drawModalChart(data));
         });
       });
   };
-
-  // ==========================================
-  // FUNGSI EXPORT DARI GRAFIK
-  // ==========================================
-  document.getElementById('btn-export-excel').addEventListener('click', () => {
-    if (!dataTerakhir || dataTerakhir.length === 0) return alert("Tidak ada data untuk diexport.");
-    
-    const exportData = dataTerakhir.map(d => {
-      const ruang = listRuangan.find(r => r.id === d.ruangan_id)?.nama || '-';
-      return {
-        'Ruangan': ruang,
-        'Tanggal': d.tanggal,
-        ...d.data
-      };
-    });
-
-    const ws = XLSX.utils.json_to_sheet(exportData);
-    const wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, ws, "Data Grafik");
-    XLSX.writeFile(wb, `Dashboard_Export_${new Date().toISOString().split('T')[0]}.xlsx`);
-  });
-
-  document.getElementById('btn-export-pdf').addEventListener('click', () => {
-    if (!dataTerakhir || dataTerakhir.length === 0) return alert("Tidak ada data untuk diexport.");
-    
-    const { jsPDF } = window.jspdf;
-    const doc = new jsPDF('landscape');
-    
-    doc.setFontSize(16);
-    doc.text("Data Dashboard Pelayanan", 14, 15);
-    doc.setFontSize(10);
-    doc.text(`Dicetak pada: ${new Date().toLocaleString('id-ID')}`, 14, 22);
-
-    const sample = dataTerakhir[0].data;
-    const headers = ['Ruangan', 'Tanggal', ...Object.keys(sample)];
-    
-    const body = dataTerakhir.map(d => {
-      const ruang = listRuangan.find(r => r.id === d.ruangan_id)?.nama || '-';
-      const row = [ruang, d.tanggal];
-      Object.values(d.data).forEach(val => row.push(val));
-      return row;
-    });
-
-    doc.autoTable({
-      head: [headers],
-      body: body,
-      startY: 28,
-      styles: { fontSize: 7 },
-      headStyles: { fillColor: [22, 163, 74] }
-    });
-
-    doc.save(`Dashboard_Export_${new Date().toISOString().split('T')[0]}.pdf`);
-  });
 
   await loadAllData();
 }
