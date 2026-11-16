@@ -151,18 +151,11 @@ export const TEMPLATES = {
       { id: 'shift', label: 'Jadwal Shift', type: 'select', required: true, group: 'Umum',
         opsi: [{ value: 'pagi', label: 'Shift Pagi' }] },
       { id: 'petugas', label: 'Nama Petugas', type: 'petugas', required: true, group: 'Umum' },
-      
+
       { id: 'jumlah_pasien_kemoterapi', label: 'Jumlah Pasien Kemoterapi', type: 'number', min: 0, metric: true, group: 'Sediaan IV' },
       { id: 'jumlah_sediaan_iv_admixture_sitostatika', label: 'Jumlah Sediaan IV Admixture Sitostatika', type: 'number', min: 0, metric: true, group: 'Sediaan IV' },
       { id: 'jumlah_sediaan_iv_admixture_tpn', label: 'Jumlah Sediaan IV Admixture TPN', type: 'number', min: 0, metric: true, group: 'Sediaan IV' },
       { id: 'jumlah_sediaan_iv_admixture_elektrolit_pekat', label: 'Jumlah Sediaan IV Admixture Elektrolit Pekat', type: 'number', min: 0, metric: true, group: 'Sediaan IV' },
-
-      // --- BAGIAN INI KITA HAPUS / JADIKAN KOMENTAR ---
-      // { id: 'jumlah_pasien_ruangan_picu', label: 'Jumlah Pasien Ruangan PICU', type: 'number', min: 0, metric: true, group: 'Pasien per Ruangan' },
-      // { id: 'jumlah_pasien_ruangan_perinatologi', label: 'Jumlah Pasien Ruangan Perinatologi', type: 'number', min: 0, metric: true, group: 'Pasien per Ruangan' },
-      // { id: 'jumlah_pasien_ruangan_enggang_2_anak', label: 'Jumlah Pasien Ruangan Enggang 2 Anak', type: 'number', min: 0, metric: true, group: 'Pasien per Ruangan' },
-      // { id: 'jumlah_pasien_ruangan_vip_punai_1', label: 'Jumlah Pasien Ruangan VIP Punai 1', type: 'number', min: 0, metric: true, group: 'Pasien per Ruangan' },
-      // { id: 'jumlah_pasien_ruangan_intermediate_upss_', label: 'Jumlah Pasien Ruangan Intermediate (UPSS)', type: 'number', min: 0, metric: true, group: 'Pasien per Ruangan' },
     ],
   },
 };
@@ -198,36 +191,49 @@ export function getField(templateKey, fieldId) {
 
 // ==========================================
 // PENGATURAN GRAFIK DETAIL PER RUANGAN
+// (Checkbox di modal dashboard — hanya bagian ini yang direvisi)
 // ==========================================
 export const CHART_METRICS = {
   'ibs': [
-    { id: 'jumlah_operasi_elektif', label: 'Operasi Elektif' },
-    { id: 'jumlah_operasi_cito', label: 'Operasi Cito' },
-    { id: 'jumlah_operasi_mata', label: 'Operasi Mata' }
+    { id: 'operasi_elektif', label: 'Operasi Elektif' },
+    { id: 'operasi_cito', label: 'Operasi Cito' },
+    { id: 'operasi_mata', label: 'Operasi Mata' }
   ],
   'igd': [
-    { id: 'jumlah_resep_terlayani', label: 'Resep Terlayani' },
-    { id: 'jumlah_pasien_pulang', label: 'Pasien Pulang' },
-    { id: 'jumlah_pasien_kode_merah', label: 'Pasien Kode Merah' }
+    { id: 'resep_terlayani', label: 'Resep Terlayani' },
+    { id: 'pasien_pulang', label: 'Pasien Pulang' },
+    { id: 'pasien_kode_merah', label: 'Pasien Kode Merah' }
   ],
+
+  // ✅ REVISI: sesuai permintaan
+  // pershift, racikan(puyer), elektrolit pekat, TPN, pulang, konseling
   'irna1': [
-    { id: 'jumlah_resep_per_shift', label: 'Resep Per-Shift' },
-    { id: 'jumlah_pasien_hemodealisa', label: 'Pasien Hemodialisa' },
-    { id: 'jumlah_pasien_konseling', label: 'Pasien Konseling' }
+    { id: 'resep_per_shift', label: 'Resep Per-Shift' },
+    { id: 'racikan_puyer', label: 'Racikan (Puyer)' },
+    { id: 'resep_elektrolit', label: 'Elektrolit Pekat' },
+    { id: 'resep_tpn', label: 'TPN/IV Admixture' },
+    { id: 'resep_pasien_pulang', label: 'Resep Pasien Pulang' },
+    { id: 'pasien_konseling', label: 'Pasien Konseling' }
   ],
+
+  // ✅ REVISI: sesuai permintaan
+  // pershift, racikan, obat pulang, elektrolit pekat
   'irin_mat': [
-    { id: 'jumlah_resep', label: 'Total Resep' },
-    { id: 'jumlah_resep_obat_pulang', label: 'Obat Pulang' }
+    { id: 'resep_per_shift', label: 'Resep Per-Shift' },
+    { id: 'resep_racikan', label: 'Racikan' },
+    { id: 'resep_obat_pulang', label: 'Obat Pulang' },
+    { id: 'resep_elektrolit', label: 'Elektrolit Pekat' }
   ],
+
   'onkologi': [
     { id: 'jumlah_pasien_kemoterapi', label: 'Pasien Kemoterapi' },
     { id: 'jumlah_sediaan_iv_admixture_sitostatika', label: 'Sediaan Sitostatika' }
   ],
   'rj': [
-    { id: 'jumlah_total_resep_harian', label: 'Total Resep Harian' },
-    { id: 'jumlah_kegiatan_konseling', label: 'Konseling' }
+    { id: 'total_resep', label: 'Total Resep Harian' },
+    { id: 'konseling', label: 'Konseling' }
   ],
   'rj_maternitas': [
-    { id: 'jumlah_total_resep_harian', label: 'Total Resep Harian' }
+    { id: 'total_resep', label: 'Total Resep Harian' }
   ]
 };
