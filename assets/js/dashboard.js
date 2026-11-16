@@ -116,59 +116,91 @@ export async function renderDashboard(container, state) {
       return;
     }
 
+    // 1. Render SEMUA kerangka kartu terlebih dahulu (tanpa setTimeout)
     grid.innerHTML = '';
     let ruanganToDraw = isAdmin ? listRuangan : [state.ruangan];
 
-    ruanganToDraw.forEach((r, index) => {
-      const dataRuangan = data.filter(d => d.ruangan_id === r.id);
-      let metricId = DEFAULT_METRICS[r.template_key] || getMetricFields(r.template_key)[0]?.id;
-      let metricLabel = getMetricFields(r.template_key).find(m => m.id === metricId)?.label || 'Data';
-
-      // ✅ REVISI: fallback yang lebih robust — kalau metricId tidak ada di data manapun,
-      // cari kandidat id alternatif (dengan/tanpa prefix jumlah_)
-      if (dataRuangan.length > 0) {
-        const adaData = dataRuangan.some(d => getVal(d, metricId) !== 0 || d.data?.[metricId] !== undefined);
-        if (!adaData) {
-          const altId = metricId.startsWith('jumlah_')
-            ? metricId.replace('jumlah_', '')
-            : `jumlah_${metricId}`;
-          if (dataRuangan.some(d => d.data?.[altId] !== undefined)) {
-            metricId = altId;
-          }
-        }
-      }
-
+    ruanganToDraw.forEach(r => {
       const boxId = `chart-box-${r.id}`;
       grid.innerHTML += `
         <div class="chart-card" style="cursor:pointer;" onclick="openFullScreen('${r.id}', '${r.nama.replace(/'/g, "\\'")}', '${r.template_key}', '${startDate}', '${endDate}')">
           <h4 style="margin-top:0; color:var(--green-800);">${r.nama}</h4>
-          <p style="font-size:0.8rem; color:var(--gray-500); margin-bottom:8px;">Metrik: ${metricLabel}</p>
+          <p id="label-${r.id}" style="font-size:0.8rem; color:var(--gray-500); margin-bottom:8px;">Metrik: Memuat...</p>
           <div style="position:relative; height:200px;"><canvas id="${boxId}"></canvas></div>
         </div>
       `;
+    });
 
-      const labels = [...new Set(dataRuangan.map(d => d.tanggal))].sort();
-      // ✅ REVISI: pakai getVal untuk normalisasi
-      const values = labels.map(tgl => {
+    // 2. Buat daftar semua tanggal dari awal sampai akhir (agar sumbu X tidak bolong)
+    const allDates = [];
+    let curr = new Date(startDate);
+    const last = new Date(endDate);
+    while (curr <= last) {
+      allDates.push(curr.toISOString().split('T')[0]);
+      curr.setDate(curr.getDate() + 1);
+    }
+
+    const diffDays = (dates[1] - dates[0]) / (1000 * 60 * 60 * 24);
+    const formattedLabels = allDates.map(l => {
+      const d = new Date(l);
+      if (diffDays > 90) return d.toLocaleDateString('id-ID', { month: 'short', year: 'numeric' });
+      return d.toLocaleDateString('id-ID', { day: '2-digit', month: 'short' });
+    });
+
+    // 3. Gambar Grafik
+    ruanganToDraw.forEach(r => {
+      const dataRuangan = data.filter(d => d.ruangan_id === r.id);
+      let metricId = DEFAULT_METRICS[r.template_key] || getMetricFields(r.template_key)[0]?.id;
+      let metricLabel = getMetricFields(r.template_key).find(m => m.id === metricId)?.label || 'Data';
+
+      // Fallback metricId
+      if (dataRuangan.length > 0) {
+        const adaData = dataRuangan.some(d => getVal(d, metricId) !== 0 || d.data?.[metricId] !== undefined);
+        if (!adaData) {
+          const altId = metricId.startsWith('jumlah_') ? metricId.replace('jumlah_', '') : `jumlah_${metricId}`;
+          if (dataRuangan.some(d => d.data?.[altId] !== undefined)) metricId = altId;
+        }
+      }
+
+      // Update label metrik di kartu
+      document.getElementById(`label-${r.id}`).textContent = `Metrik: ${metricLabel}`;
+
+      // Isi data berdasarkan allDates (jika tidak ada laporan, isi 0)
+      const values = allDates.map(tgl => {
         const lap = dataRuangan.find(d => d.tanggal === tgl);
         return getVal(lap, metricId);
       });
 
-      const diffDays = (dates[1] - dates[0]) / (1000 * 60 * 60 * 24);
-      const formattedLabels = labels.map(l => {
-        const d = new Date(l);
-        if (diffDays > 90) return d.toLocaleDateString('id-ID', { month: 'short', year: 'numeric' });
-        return d.toLocaleDateString('id-ID', { day: '2-digit', month: 'short' });
-      });
+      const boxId = `chart-box-${r.id}`;
+      const canvasEl = document.getElementById(boxId);
+      if (!canvasEl) return;
 
-      setTimeout(() => {
-        const ctx = document.getElementById(boxId).getContext('2d');
-        new Chart(ctx, {
-          type: 'line',
-          data: { labels: formattedLabels, datasets: [{ label: metricLabel, data: values, borderColor: '#16a34a', backgroundColor: 'rgba(22, 163, 74, 0.1)', borderWidth: 2, fill: true, tension: 0.3, pointRadius: diffDays > 90 ? 0 : 2 }] },
-          options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { y: { beginAtZero: true, ticks:{font:{size:10}} }, x: { ticks:{font:{size:10}} } } }
-        });
-      }, 100 * index);
+      const ctx = canvasEl.getContext('2d');
+      new Chart(ctx, {
+        type: 'line',
+        data: { 
+          labels: formattedLabels, 
+          datasets: [{ 
+            label: metricLabel, 
+            data: values, 
+            borderColor: '#16a34a', 
+            backgroundColor: 'rgba(22, 163, 74, 0.1)', 
+            borderWidth: 2, 
+            fill: true, 
+            tension: 0.3, 
+            pointRadius: diffDays > 90 ? 0 : 2 
+          }] 
+        },
+        options: { 
+          responsive: true, 
+          maintainAspectRatio: false, 
+          plugins: { legend: { display: false } }, 
+          scales: { 
+            y: { beginAtZero: true, ticks:{font:{size:10}} }, 
+            x: { ticks:{font:{size:10}} } 
+          } 
+        }
+      });
     });
     container.dataset.rawData = JSON.stringify(data);
   }
