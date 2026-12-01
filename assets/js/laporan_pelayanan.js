@@ -84,7 +84,7 @@ export async function renderLaporanPelayanan(container, state) {
   }
 
   // Fungsi Load Data Tabel
-  async function loadData() {
+    async function loadData() {
     const dates = fp.selectedDates;
     if (dates.length !== 2) return;
     
@@ -104,7 +104,6 @@ export async function renderLaporanPelayanan(container, state) {
       templateKey = state.ruangan.template_key;
     }
 
-    // QUERY HANYA SEKALI (Termasuk ID untuk keperluan Edit)
     const { data, error } = await supabase.from('laporan')
       .select('id, tanggal, shift, data, petugas_ids, ruangan_id')
       .eq('ruangan_id', valRuangan)
@@ -122,26 +121,12 @@ export async function renderLaporanPelayanan(container, state) {
       return;
     }
 
-    // Simpan data mentah ke memori
     window.rawLaporanData = data;
 
     const template = getTemplate(templateKey);
     const numFields = template.fields.filter(f => f.type === 'number' && f.metric);
     
-    // Rakit Header
-    let headHTML = `<tr>
-      <th style="width: 100px;">Tanggal</th>
-      <th style="width: 80px;">Shift</th>`;
-      
-    numFields.forEach(f => {
-      // Potong teks label yang panjang agar tidak melebar
-      let labelPendek = f.label.replace(/Jumlah |Resep |Pasien /g, ''); 
-      headHTML += `<th style="text-align:center; font-size:0.75rem; padding:8px 4px; width: 80px;">${labelPendek}</th>`;
-    }); // <-- HANYA SATU KURUNG TUTUP DI SINI
-    
-    headHTML += `<th style="width:70px; font-size:0.75rem; text-align:center;">Aksi</th></tr>`;
-
-        // Rakit Header
+    // 1. Rakit Header
     let headHTML = `<tr>
       <th style="width: 100px;">Tanggal</th>
       <th style="width: 80px;">Shift</th>`;
@@ -153,7 +138,7 @@ export async function renderLaporanPelayanan(container, state) {
     
     headHTML += `<th style="width:70px; font-size:0.75rem; text-align:center;">Aksi</th></tr>`;
 
-    // Rakit Body & Hitung Total
+    // 2. Rakit Body & Hitung Total
     let bodyHTML = '';
     const totals = {}; 
     numFields.forEach(f => totals[f.id] = 0); 
@@ -178,8 +163,7 @@ export async function renderLaporanPelayanan(container, state) {
       </tr>`;
     });
 
-    // --- PERBAIKAN: Taruh Baris Total di THEAD dan Sticky pada TD ---
-    // Nilai 'top: 42px' adalah perkiraan tinggi header. Sesuaikan jika masih menumpuk.
+    // 3. Rakit Baris Total (Sticky di dalam THEAD)
     const stickyStyle = `position: sticky; top: 42px; z-index: 95; background: var(--green-100); border: 1px solid var(--gray-200); padding: 8px 16px;`;
     
     let totalHTML = `<tr>
@@ -192,10 +176,10 @@ export async function renderLaporanPelayanan(container, state) {
     
     totalHTML += `<td style="${stickyStyle} text-align:center; font-weight:bold;">-</td></tr>`;
 
-    // Render Tabel (Gabungkan Header, Baris Total di dalam THEAD, dan Body)
+    // 4. Render Tabel
     table.innerHTML = `<thead>${headHTML}${totalHTML}</thead><tbody>${bodyHTML}</tbody>`;
 
-    // EVENT LISTENER UNTUK TOMBOL EDIT
+    // 5. Event Listener Tombol Edit
     document.querySelectorAll('.btn-edit-lap').forEach(btn => {
       btn.addEventListener('click', (e) => {
         const id = e.target.dataset.id;
@@ -203,7 +187,7 @@ export async function renderLaporanPelayanan(container, state) {
         
         if (lap) {
           sessionStorage.setItem('edit_laporan', JSON.stringify(lap));
-          window.location.hash = '#/input'; // Pindah ke form input
+          window.location.hash = '#/input'; 
         }
       });
     });
