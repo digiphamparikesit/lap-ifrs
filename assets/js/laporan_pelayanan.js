@@ -141,10 +141,22 @@ export async function renderLaporanPelayanan(container, state) {
     
     headHTML += `<th style="width:70px; font-size:0.75rem; text-align:center;">Aksi</th></tr>`;
 
+        // Rakit Header
+    let headHTML = `<tr>
+      <th style="width: 100px;">Tanggal</th>
+      <th style="width: 80px;">Shift</th>`;
+      
+    numFields.forEach(f => {
+      let labelPendek = f.label.replace(/Jumlah |Resep |Pasien /g, ''); 
+      headHTML += `<th style="text-align:center; font-size:0.75rem; padding:8px 4px; width: 80px;">${labelPendek}</th>`;
+    }); 
+    
+    headHTML += `<th style="width:70px; font-size:0.75rem; text-align:center;">Aksi</th></tr>`;
+
     // Rakit Body & Hitung Total
     let bodyHTML = '';
-    const totals = {}; // Objek untuk menyimpan total per metrik
-    numFields.forEach(f => totals[f.id] = 0); // Inisialisasi awal 0
+    const totals = {}; 
+    numFields.forEach(f => totals[f.id] = 0); 
 
     data.forEach(d => {
       bodyHTML += `<tr>
@@ -155,33 +167,33 @@ export async function renderLaporanPelayanan(container, state) {
         let val = d.data[f.id];
         if (val === undefined) val = d.data[`jumlah_${f.id}`] || 0;
         
-        // Tambahkan nilai ke dalam variabel total
         totals[f.id] += parseInt(val) || 0;
 
-        // Rata kanan & perlebar sedikit
         bodyHTML += `<td class="text-right" style="padding:6px 8px; font-size:0.8rem;">${val}</td>`;
       });
       
-      // TOMBOL EDIT TETAP ADA
       bodyHTML += `<td style="text-align:center; padding:6px 4px;">
           <button type="button" class="btn-secondary btn-edit-lap" data-id="${d.id}" style="padding:4px 6px; font-size:0.75rem; border-color:var(--gray-300); color:var(--gray-700);">✏️ Edit</button>
         </td>
       </tr>`;
     });
 
-    // Rakit Baris Total (Sticky di bawah Header)
-    let totalHTML = `<tr style="background:var(--green-100); font-weight:bold; position: sticky; top: 41px; z-index: 90; border-bottom: 2px solid var(--green-300);">
-      <td style="text-align:center; color:var(--green-800); font-size:0.85rem;">TOTAL</td>
-      <td style="text-align:center;">-</td>`;
+    // --- PERBAIKAN: Taruh Baris Total di THEAD dan Sticky pada TD ---
+    // Nilai 'top: 42px' adalah perkiraan tinggi header. Sesuaikan jika masih menumpuk.
+    const stickyStyle = `position: sticky; top: 42px; z-index: 95; background: var(--green-100); border: 1px solid var(--gray-200); padding: 8px 16px;`;
+    
+    let totalHTML = `<tr>
+      <td style="${stickyStyle} text-align:center; color:var(--green-800); font-size:0.85rem; font-weight:bold;">TOTAL</td>
+      <td style="${stickyStyle} text-align:center; font-weight:bold;">-</td>`;
     
     numFields.forEach(f => {
-      totalHTML += `<td class="text-right" style="padding:6px 8px; font-size:0.85rem; color:var(--green-900);">${totals[f.id]}</td>`;
+      totalHTML += `<td style="${stickyStyle} text-align:right; font-size:0.85rem; font-weight:bold; color:var(--green-900);">${totals[f.id]}</td>`;
     });
     
-    totalHTML += `<td style="text-align:center;">-</td></tr>`;
+    totalHTML += `<td style="${stickyStyle} text-align:center; font-weight:bold;">-</td></tr>`;
 
-    // Render Tabel (Gabungkan header, baris total, dan body)
-    table.innerHTML = `<thead>${headHTML}</thead><tbody>${totalHTML}${bodyHTML}</tbody>`;
+    // Render Tabel (Gabungkan Header, Baris Total di dalam THEAD, dan Body)
+    table.innerHTML = `<thead>${headHTML}${totalHTML}</thead><tbody>${bodyHTML}</tbody>`;
 
     // EVENT LISTENER UNTUK TOMBOL EDIT
     document.querySelectorAll('.btn-edit-lap').forEach(btn => {
