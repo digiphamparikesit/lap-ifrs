@@ -141,8 +141,11 @@ export async function renderLaporanPelayanan(container, state) {
     
     headHTML += `<th style="width:70px; font-size:0.75rem; text-align:center;">Aksi</th></tr>`;
 
-    // Rakit Body
+    // Rakit Body & Hitung Total
     let bodyHTML = '';
+    const totals = {}; // Objek untuk menyimpan total per metrik
+    numFields.forEach(f => totals[f.id] = 0); // Inisialisasi awal 0
+
     data.forEach(d => {
       bodyHTML += `<tr>
         <td style="white-space:nowrap; font-weight:600;">${new Date(d.tanggal).toLocaleDateString('id-ID')}</td>
@@ -151,6 +154,10 @@ export async function renderLaporanPelayanan(container, state) {
       numFields.forEach(f => {
         let val = d.data[f.id];
         if (val === undefined) val = d.data[`jumlah_${f.id}`] || 0;
+        
+        // Tambahkan nilai ke dalam variabel total
+        totals[f.id] += parseInt(val) || 0;
+
         // Rata kanan & perlebar sedikit
         bodyHTML += `<td class="text-right" style="padding:6px 8px; font-size:0.8rem;">${val}</td>`;
       });
@@ -162,8 +169,19 @@ export async function renderLaporanPelayanan(container, state) {
       </tr>`;
     });
 
-    // Render Tabel
-    table.innerHTML = `<thead>${headHTML}</thead><tbody>${bodyHTML}</tbody>`;
+    // Rakit Baris Total (Sticky di bawah Header)
+    let totalHTML = `<tr style="background:var(--green-100); font-weight:bold; position: sticky; top: 41px; z-index: 90; border-bottom: 2px solid var(--green-300);">
+      <td style="text-align:center; color:var(--green-800); font-size:0.85rem;">TOTAL</td>
+      <td style="text-align:center;">-</td>`;
+    
+    numFields.forEach(f => {
+      totalHTML += `<td class="text-right" style="padding:6px 8px; font-size:0.85rem; color:var(--green-900);">${totals[f.id]}</td>`;
+    });
+    
+    totalHTML += `<td style="text-align:center;">-</td></tr>`;
+
+    // Render Tabel (Gabungkan header, baris total, dan body)
+    table.innerHTML = `<thead>${headHTML}</thead><tbody>${totalHTML}${bodyHTML}</tbody>`;
 
     // EVENT LISTENER UNTUK TOMBOL EDIT
     document.querySelectorAll('.btn-edit-lap').forEach(btn => {
